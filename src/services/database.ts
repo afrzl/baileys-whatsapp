@@ -122,12 +122,16 @@ export class DatabaseService {
         where.phoneNumber = phoneNumber;
       }
       
+      const safePage = Math.max(1, Number.isFinite(page) ? Math.floor(page) : 1);
+      const safeLimit = Math.min(100, Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 25));
+      const safeCursor = cursor && Number.isFinite(cursor) && cursor > 0 ? Math.floor(cursor) : undefined;
+
       const chatHistory = await prisma.chatHistory.findMany({
         where,
         orderBy: { timestamp: 'desc' },
-        skip: cursor ? undefined : (page - 1) * limit,
-        take: limit,
-        ...(cursor && { cursor: { id: cursor } })
+        skip: safeCursor ? undefined : (safePage - 1) * safeLimit,
+        take: safeLimit,
+        ...(safeCursor && { cursor: { id: safeCursor } })
       });
       
       const total = await prisma.chatHistory.count({ where });
@@ -154,10 +158,13 @@ export class DatabaseService {
    */
   static async getSessionsHistory(page: number = 1, limit: number = 20) {
     try {
+      const safePage = Math.max(1, Number.isFinite(page) ? Math.floor(page) : 1);
+      const safeLimit = Math.min(100, Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 20));
+
       const sessions = await prisma.whatsappSession.findMany({
         orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
+        skip: (safePage - 1) * safeLimit,
+        take: safeLimit,
         include: {
           _count: {
             select: { chatHistory: true }

@@ -93,6 +93,11 @@ export class WhatsAppService {
         this.sessionQRs.delete(sessionId);
       }
       
+      // Defense-in-depth: validate sessionId before touching filesystem or DB
+      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(sessionId)) {
+        throw new Error('Invalid sessionId format');
+      }
+
       // Clean up any existing auth folder (legacy cleanup)
       const authDir = `auth_info_${sessionId}`;
       if (fs.existsSync(authDir)) {

@@ -132,7 +132,7 @@ export class SessionController {
       res.status(500).json({
         success: false,
         message: 'Failed to get credentials',
-        error: (error as Error).message
+        ...(process.env.NODE_ENV === 'development' ? { error: (error as Error).message } : {})
       });
     }
   });
@@ -200,14 +200,14 @@ export class SessionController {
     if (Array.isArray(browser) && browser.length === 3 && browser.every((v) => typeof v === 'string')) {
       safeOptions.browser = browser;
     }
-    if (typeof connectTimeoutMs === 'number' && connectTimeoutMs > 0) {
-      safeOptions.connectTimeoutMs = connectTimeoutMs;
+    if (typeof connectTimeoutMs === 'number' && Number.isFinite(connectTimeoutMs)) {
+      safeOptions.connectTimeoutMs = Math.min(120000, Math.max(5000, connectTimeoutMs));
     }
-    if (typeof defaultQueryTimeoutMs === 'number' && defaultQueryTimeoutMs > 0) {
-      safeOptions.defaultQueryTimeoutMs = defaultQueryTimeoutMs;
+    if (typeof defaultQueryTimeoutMs === 'number' && Number.isFinite(defaultQueryTimeoutMs)) {
+      safeOptions.defaultQueryTimeoutMs = Math.min(120000, Math.max(5000, defaultQueryTimeoutMs));
     }
-    if (typeof keepAliveIntervalMs === 'number' && keepAliveIntervalMs > 0) {
-      safeOptions.keepAliveIntervalMs = keepAliveIntervalMs;
+    if (typeof keepAliveIntervalMs === 'number' && Number.isFinite(keepAliveIntervalMs)) {
+      safeOptions.keepAliveIntervalMs = Math.min(120000, Math.max(5000, keepAliveIntervalMs));
     }
     
     if (!sessionId) {
@@ -305,13 +305,17 @@ export class SessionController {
             message: 'You can retry by calling this endpoint again',
             recommendation: 'Wait a few seconds before retrying'
           },
-          debug: {
-            hasSession: !!session,
-            hasSocket: !!session?.socket,
-            hasWebSocket: !!session?.socket?.ws,
-            timeoutAfter: '40 seconds',
-            suggestion: 'Try deleting and recreating the session if this persists'
-          }
+          ...(process.env.NODE_ENV === 'development'
+            ? {
+                debug: {
+                  hasSession: !!session,
+                  hasSocket: !!session?.socket,
+                  hasWebSocket: !!session?.socket?.ws,
+                  timeoutAfter: '40 seconds',
+                  suggestion: 'Try deleting and recreating the session if this persists'
+                }
+              }
+            : {})
         });
       }
     } catch (error) {
@@ -327,7 +331,7 @@ export class SessionController {
       res.status(500).json({
         success: false,
         message: 'Failed to add session',
-        error: (error as Error).message,
+        ...(process.env.NODE_ENV === 'development' ? { error: (error as Error).message } : {}),
         sessionId: sessionId,
         retry: {
           available: true,
@@ -355,7 +359,7 @@ export class SessionController {
       res.status(500).json({
         success: false,
         message: 'Failed to delete session',
-        error: (error as Error).message
+        ...(process.env.NODE_ENV === 'development' ? { error: (error as Error).message } : {})
       });
     }
   });
@@ -365,11 +369,13 @@ export class SessionController {
    */
   static getSessionsHistory = asyncHandler(async (req: Request, res: Response) => {
     const { page = '1', limit = '20' } = req.query;
+    const parsedPage = Math.max(1, parseInt(String(page), 10) || 1);
+    const parsedLimit = Math.min(100, Math.max(1, parseInt(String(limit), 10) || 20));
     
     try {
       const result = await DatabaseService.getSessionsHistory(
-        parseInt(page as string), 
-        parseInt(limit as string)
+        parsedPage,
+        parsedLimit
       );
       
       res.json({
@@ -381,7 +387,7 @@ export class SessionController {
       res.status(500).json({
         success: false,
         message: 'Failed to fetch sessions history',
-        error: (error as Error).message
+        ...(process.env.NODE_ENV === 'development' ? { error: (error as Error).message } : {})
       });
     }
   });

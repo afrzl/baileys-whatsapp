@@ -20,6 +20,7 @@ if (!process.env.API_KEYS || process.env.API_KEYS.trim().length === 0) {
 }
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Security & core middleware
 app.use(helmet());
