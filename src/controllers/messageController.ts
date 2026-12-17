@@ -9,6 +9,65 @@ import { WhatsAppService, DatabaseService } from '@/services/index.js';
 import { formatPhoneNumber, extractPhoneNumber, sleep, randomDelay, getBulkMessageDelayConfig } from '@/utils/index.js';
 import { asyncHandler } from '@/middleware/index.js';
 
+const MEDIA_FIELDS = ['image', 'video', 'audio', 'document', 'sticker'] as const;
+
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (
+    lower === 'localhost' ||
+    lower === '0.0.0.0' ||
+    lower === '::1' ||
+    lower.endsWith('.local') ||
+    lower.endsWith('.internal')
+  ) {
+    return true;
+  }
+  // Block IPv4 loopback, private, link-local / cloud metadata ranges
+  if (/^127\./.test(lower)) return true;
+  if (/^10\./.test(lower)) return true;
+  if (/^192\.168\./.test(lower)) return true;
+  if (/^169\.254\./.test(lower)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(lower)) return true;
+  return false;
+}
+
+function validateMessagePayload(message: unknown): string | null {
+  if (!message || typeof message !== 'object' || Array.isArray(message)) {
+    return 'Message payload must be a valid object';
+  }
+
+  const msg = message as Record<string, unknown>;
+  for (const field of MEDIA_FIELDS) {
+    const mediaVal = msg[field];
+    if (mediaVal === undefined) continue;
+
+    if (typeof mediaVal === 'string') {
+      return `Media field "${field}" must use an object with a public https:// url`;
+    }
+
+    if (mediaVal && typeof mediaVal === 'object' && 'url' in mediaVal) {
+      const rawUrl = (mediaVal as Record<string, unknown>).url;
+      if (typeof rawUrl !== 'string') {
+        return `Media "${field}.url" must be a string`;
+      }
+      let parsed: URL;
+      try {
+        parsed = new URL(rawUrl);
+      } catch {
+        return `Media "${field}.url" must be a valid URL (local file paths are not allowed)`;
+      }
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return `Media "${field}.url" must use http:// or https://`;
+      }
+      if (isPrivateOrLocalHostname(parsed.hostname)) {
+        return `Media "${field}.url" cannot point to local or private network addresses`;
+      }
+    }
+  }
+
+  return null;
+}
+
 /**
  * Message Controller
  * Handles all message-related API endpoints
@@ -35,6 +94,14 @@ export class MessageController {
       return res.status(400).json({
         success: false,
         message: 'JID and message are required'
+      });
+    }
+
+    const validationError = validateMessagePayload(message);
+    if (validationError) {
+      return res.status(400).json({
+        success: false,
+        message: validationError
       });
     }
     
@@ -100,6 +167,12 @@ export class MessageController {
         const { jid, type, message, options = {} } = messages[i];
         
         try {
+          const validationError = validateMessagePayload(message);
+          if (validationError) {
+            errors.push({ index: i, error: validationError });
+            continue;
+          }
+
           if (i > 0) {
             // Enforce minimum delay of 10-15 seconds between messages for safety
             // This prevents WhatsApp from flagging bulk messages as spam

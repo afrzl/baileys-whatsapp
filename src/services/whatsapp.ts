@@ -28,6 +28,16 @@ const logger = P({ level: 'silent' });
 export class WhatsAppService {
   private static sessions = new Map<string, SessionData>();
   private static sessionQRs = new Map<string, string>();
+  private static reconnectAttempts = new Map<string, number>();
+  private static reconnectTimers = new Map<string, NodeJS.Timeout>();
+
+  private static clearReconnectTimer(sessionId: string): void {
+    const existingTimer = this.reconnectTimers.get(sessionId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      this.reconnectTimers.delete(sessionId);
+    }
+  }
 
   /**
    * Get all active sessions
@@ -90,10 +100,11 @@ export class WhatsAppService {
         fs.rmSync(authDir, { recursive: true, force: true });
       }
       
+      // Ensure session record exists in DB before loading/saving auth state
+      await DatabaseService.createSessionRecord(sessionId);
+
       // Use database auth state instead of file system
       const { state, saveCreds, clearAuth, cleanup } = await useDatabaseAuthState(sessionId);
-      
-      await DatabaseService.createSessionRecord(sessionId);
       
       // Fetch latest Baileys version
       const { version, isLatest } = await fetchLatestBaileysVersion();
@@ -162,9 +173,14 @@ export class WhatsAppService {
     saveCreds: () => Promise<void>,
     clearAuth: () => Promise<void>
   ): void {
-    // Track reconnection attempts
-    let reconnectAttempts = 0;
-    const maxReconnectAttempts = 3;
+    const maxReconnectAttempts = Math.max(
+      1,
+      parseInt(process.env.MAX_RECONNECT_ATTEMPTS || '5', 10) || 5
+    );
+    const reconnectDelay = Math.max(
+      1000,
+      parseInt(process.env.RECONNECT_DELAY || '5000', 10) || 5000
+    );
 
     // Enhanced event handler for connection updates
     socket.ev.on('connection.update', async (update) => {
@@ -212,15 +228,18 @@ export class WhatsAppService {
         sessionData.isAuthenticated = false;
         this.sessionQRs.delete(sessionId);
         
-        if (shouldReconnect && reconnectAttempts < maxReconnectAttempts) {
-          reconnectAttempts++;
-          console.log(`[${sessionId}] Attempting reconnection ${reconnectAttempts}/${maxReconnectAttempts} in 5 seconds...`);
-          
-          // Don't cleanup or delete the session - just reconnect with existing session
-          setTimeout(async () => {
+        const currentAttempts = this.reconnectAttempts.get(sessionId) || 0;
+
+        if (shouldReconnect && currentAttempts < maxReconnectAttempts) {
+          const nextAttempt = currentAttempts + 1;
+          this.reconnectAttempts.set(sessionId, nextAttempt);
+          console.log(`[${sessionId}] Attempting reconnection ${nextAttempt}/${maxReconnectAttempts} in ${reconnectDelay}ms...`);
+
+          this.clearReconnectTimer(sessionId);
+          const timer = setTimeout(async () => {
+            this.reconnectTimers.delete(sessionId);
             console.log(`[${sessionId}] Reconnecting...`);
             try {
-              // Remove the old socket but keep the session data
               const existingSession = this.sessions.get(sessionId);
               if (existingSession?.socket) {
                 try {
@@ -230,20 +249,25 @@ export class WhatsAppService {
                   console.log(`[${sessionId}] Error closing old socket:`, e);
                 }
               }
-              
+
               // Recreate connection without deleting auth data
               await this.createConnection(sessionId, {});
             } catch (error) {
               console.error(`[${sessionId}] Reconnection failed:`, error);
             }
-          }, 5000);
-        } else if (reconnectAttempts >= maxReconnectAttempts) {
+          }, reconnectDelay);
+          this.reconnectTimers.set(sessionId, timer);
+        } else if (shouldReconnect && currentAttempts >= maxReconnectAttempts) {
           console.log(`[${sessionId}] Max reconnection attempts reached, stopping reconnection`);
+          this.clearReconnectTimer(sessionId);
+          this.reconnectAttempts.delete(sessionId);
           if (sessionData.cleanup) sessionData.cleanup();
           this.sessions.delete(sessionId);
           this.sessionQRs.delete(sessionId);
         } else {
           console.log(`[${sessionId}] Session logged out, cleaning up...`);
+          this.clearReconnectTimer(sessionId);
+          this.reconnectAttempts.delete(sessionId);
           if (sessionData.cleanup) sessionData.cleanup();
           this.sessions.delete(sessionId);
           this.sessionQRs.delete(sessionId);
@@ -256,7 +280,8 @@ export class WhatsAppService {
       } else if (connection === 'open') {
         console.log(`[${sessionId}] WhatsApp connection opened successfully`);
         sessionData.isAuthenticated = true;
-        reconnectAttempts = 0; // Reset reconnection attempts on successful connection
+        this.clearReconnectTimer(sessionId);
+        this.reconnectAttempts.delete(sessionId);
         this.sessionQRs.delete(sessionId);
         await DatabaseService.updateSessionStatus(sessionId, 'connected');
         
@@ -554,25 +579,49 @@ export class WhatsAppService {
    * @param sessionId - Session identifier
    */
   static async deleteSession(sessionId: string): Promise<void> {
+    this.clearReconnectTimer(sessionId);
+    this.reconnectAttempts.delete(sessionId);
+
     const sessionData = this.sessions.get(sessionId);
-    if (sessionData) {
-      if (sessionData.socket) {
-        try {
-          await sessionData.socket.logout();
-          await sessionData.socket.end(undefined);
-        } catch (error) {
-          console.error(`Error ending session ${sessionId}:`, error);
-        }
+    if (sessionData?.socket) {
+      try {
+        await sessionData.socket.logout();
+      } catch (error) {
+        console.error(`Error logging out session ${sessionId}:`, error);
       }
-      
-      // Clear auth data from database
-      await DatabaseService.clearAuthData(sessionId);
-      
-      this.sessions.delete(sessionId);
-      this.sessionQRs.delete(sessionId);
-      
-      await DatabaseService.updateSessionStatus(sessionId, 'logged_out');
+      try {
+        sessionData.socket.end(undefined);
+      } catch (error) {
+        console.error(`Error ending session ${sessionId}:`, error);
+      }
     }
+
+    this.sessions.delete(sessionId);
+    this.sessionQRs.delete(sessionId);
+
+    // Always clean up database records even if session was not in memory
+    await DatabaseService.clearAuthData(sessionId);
+    await DatabaseService.updateSessionStatus(sessionId, 'logged_out');
+  }
+
+  /**
+   * Close all active sockets and timers on graceful shutdown
+   */
+  static closeAllSessions(): void {
+    for (const sessionId of this.reconnectTimers.keys()) {
+      this.clearReconnectTimer(sessionId);
+    }
+    this.reconnectAttempts.clear();
+
+    for (const [sessionId, sessionData] of this.sessions.entries()) {
+      try {
+        sessionData.socket?.end(undefined);
+      } catch (error) {
+        console.error(`[${sessionId}] Error closing socket on shutdown:`, error);
+      }
+    }
+    this.sessions.clear();
+    this.sessionQRs.clear();
   }
 
   /**

@@ -94,10 +94,31 @@ export async function useDatabaseAuthState(sessionId: string): Promise<{
           return dict;
         }, {} as any);
       },
-      set: (data: any) => {
+      set: async (data: any) => {
+        const typesToPersist = new Set<string>();
         for (const type in data) {
           keys[type] = keys[type] || {};
-          Object.assign(keys[type], data[type]);
+          for (const id in data[type]) {
+            const value = data[type][id];
+            if (value === null || value === undefined) {
+              delete keys[type][id];
+            } else {
+              keys[type][id] = value;
+            }
+          }
+          typesToPersist.add(type);
+        }
+
+        for (const keyType of typesToPersist) {
+          try {
+            await DatabaseService.saveAuthData(
+              sessionId,
+              `${keyType}.json`,
+              serializeData(keys[keyType])
+            );
+          } catch (error) {
+            console.error(`[${sessionId}] Failed to persist key type ${keyType}:`, error);
+          }
         }
       }
     }

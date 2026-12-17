@@ -188,7 +188,27 @@ export class SessionController {
    * POST /sessions/add - Add new session
    */
   static addSession = asyncHandler(async (req: Request, res: Response) => {
-    const { sessionId, ...options }: SessionCreateRequest = req.body;
+    const {
+      sessionId,
+      browser,
+      connectTimeoutMs,
+      defaultQueryTimeoutMs,
+      keepAliveIntervalMs
+    }: SessionCreateRequest = req.body;
+
+    const safeOptions: Record<string, unknown> = {};
+    if (Array.isArray(browser) && browser.length === 3 && browser.every((v) => typeof v === 'string')) {
+      safeOptions.browser = browser;
+    }
+    if (typeof connectTimeoutMs === 'number' && connectTimeoutMs > 0) {
+      safeOptions.connectTimeoutMs = connectTimeoutMs;
+    }
+    if (typeof defaultQueryTimeoutMs === 'number' && defaultQueryTimeoutMs > 0) {
+      safeOptions.defaultQueryTimeoutMs = defaultQueryTimeoutMs;
+    }
+    if (typeof keepAliveIntervalMs === 'number' && keepAliveIntervalMs > 0) {
+      safeOptions.keepAliveIntervalMs = keepAliveIntervalMs;
+    }
     
     if (!sessionId) {
       return res.status(400).json({
@@ -206,6 +226,14 @@ export class SessionController {
     
     const sessions = WhatsAppService.getSessions();
     const sessionQRs = WhatsAppService.getSessionQRs();
+    const maxSessions = Math.max(1, parseInt(process.env.MAX_SESSIONS || '10', 10) || 10);
+
+    if (!sessions.has(sessionId) && sessions.size >= maxSessions) {
+      return res.status(429).json({
+        success: false,
+        message: `Maximum number of concurrent sessions (${maxSessions}) reached`
+      });
+    }
     
     // Check if session already exists
     if (sessions.has(sessionId)) {
@@ -239,8 +267,8 @@ export class SessionController {
     console.log(`[${sessionId}] Creating new WhatsApp connection...`);
     
     try {
-      // Create or recreate the session
-      await WhatsAppService.createConnection(sessionId, options);
+      // Create or recreate the session with whitelisted options only
+      await WhatsAppService.createConnection(sessionId, safeOptions);
       
       // Wait for QR code generation
       const qrResult = await WhatsAppService.waitForQR(sessionId);
