@@ -13,19 +13,19 @@ export const errorHandler = (
 ): void => {
   console.error('Unhandled error:', error);
   
+  const isDev = process.env.NODE_ENV === 'development';
   const errorResponse: ErrorResponse = {
     success: false,
     message: 'Internal server error',
-    error: error.message
+    ...(isDev ? { error: error.message } : {})
   };
   
-  // Add stack trace in development
-  if (process.env.NODE_ENV === 'development') {
+  // Add stack trace in development only
+  if (isDev) {
     errorResponse.debug = {
       stack: error.stack,
       url: req.url,
       method: req.method,
-      body: req.body,
       params: req.params,
       query: req.query
     };

@@ -1,3 +1,8 @@
 auth_info_*
-node_modules
+node_modules/
+dist/
+logs/
+*.log
 .env
+.DS_Store
+coverage/

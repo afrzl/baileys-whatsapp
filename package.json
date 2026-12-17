@@ -15,17 +15,9 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate:prod": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset",
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "lint": "eslint src/**/*.ts",
-    "lint:fix": "eslint src/**/*.ts --fix",
-    "docker:build": "docker build -t whatsapp-multi-session-api .",
-    "docker:run": "docker run -p 3000:3000 whatsapp-multi-session-api",
     "clean:auth": "rm -rf auth_info_*",
-    "clean:dist": "rm -rf dist",
-    "logs": "tail -f logs/app.log"
+    "clean:dist": "rm -rf dist"
   },
   "dependencies": {
     "@prisma/client": "^5.7.0",
@@ -67,17 +59,10 @@
     "bot",
     "automation"
   ],
-  "author": "Your Name",
+  "author": "Tim Pengolahan PKL STIS",
   "license": "MIT",
   "engines": {
-    "node": ">=18.0.0",
-    "npm": ">=8.0.0"
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/yourusername/whatsapp-multi-session-api.git"
-  },
-  "prisma": {
-    "seed": "node prisma/seed.js"
+    "node": ">=20.0.0",
+    "npm": ">=9.0.0"
   }
 }

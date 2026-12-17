@@ -7,17 +7,15 @@
 export function formatPhoneNumber(number: string): string {
   // Remove all non-digit characters
   let formatted = number.replace(/\D/g, '');
-  
-  // Convert local number (starting with 0) to international format
+
+  // Convert Indonesian local format (08...) to 628...
   if (formatted.startsWith('0')) {
     formatted = '62' + formatted.slice(1);
-  }
-  
-  // Add country code if not present
-  if (!formatted.startsWith('62')) {
+  } else if (formatted.startsWith('8') && formatted.length >= 9 && formatted.length <= 13) {
+    // Handle Indonesian mobile numbers entered without leading 0
     formatted = '62' + formatted;
   }
-  
+
   return formatted + '@s.whatsapp.net';
 }
 
