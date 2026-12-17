@@ -36,7 +36,7 @@ export class SessionController {
    * GET /sessions/:sessionId - Find specific session
    */
   static findSession = asyncHandler(async (req: Request, res: Response) => {
-    const { sessionId } = req.params;
+    const sessionId = String(req.params.sessionId);
     const sessions = WhatsAppService.getSessions();
     
     if (sessions.has(sessionId)) {
@@ -60,7 +60,7 @@ export class SessionController {
    * GET /sessions/:sessionId/status - Get session status
    */
   static getSessionStatus = asyncHandler(async (req: Request, res: Response) => {
-    const { sessionId } = req.params;
+    const sessionId = String(req.params.sessionId);
     const sessions = WhatsAppService.getSessions();
     const sessionQRs = WhatsAppService.getSessionQRs();
     
@@ -81,7 +81,7 @@ export class SessionController {
    * GET /sessions/:sessionId/credentials - Get session credentials/user info
    */
   static getCredentials = asyncHandler(async (req: Request, res: Response) => {
-    const { sessionId } = req.params;
+    const sessionId = String(req.params.sessionId);
     const sessions = WhatsAppService.getSessions();
     
     if (!sessions.has(sessionId)) {
@@ -141,7 +141,7 @@ export class SessionController {
    * GET /sessions/:sessionId/qr - Get QR code for session
    */
   static getQRCode = asyncHandler(async (req: Request, res: Response) => {
-    const { sessionId } = req.params;
+    const sessionId = String(req.params.sessionId);
     const sessions = WhatsAppService.getSessions();
     const sessionQRs = WhatsAppService.getSessionQRs();
     
@@ -341,7 +341,7 @@ export class SessionController {
    * DELETE /sessions/:sessionId - Delete session
    */
   static deleteSession = asyncHandler(async (req: Request, res: Response) => {
-    const { sessionId } = req.params;
+    const sessionId = String(req.params.sessionId);
     
     try {
       await WhatsAppService.deleteSession(sessionId);

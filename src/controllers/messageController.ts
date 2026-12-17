@@ -77,7 +77,7 @@ export class MessageController {
    * POST /:sessionId/messages/send - Send single message
    */
   static sendMessage = asyncHandler(async (req: Request, res: Response) => {
-    const { sessionId } = req.params;
+    const sessionId = String(req.params.sessionId);
     const { jid, type, message, options = {} }: SendMessageRequest = req.body;
     
     const sessions = WhatsAppService.getSessions();
@@ -136,7 +136,7 @@ export class MessageController {
    * POST /:sessionId/messages/send/bulk - Send bulk messages
    */
   static sendBulkMessages = asyncHandler(async (req: Request, res: Response) => {
-    const { sessionId } = req.params;
+    const sessionId = String(req.params.sessionId);
     const messages: BulkMessageRequest[] = req.body;
     
     const sessions = WhatsAppService.getSessions();
@@ -221,7 +221,8 @@ export class MessageController {
    * GET /:sessionId/chats/:jid? - Get chat history
    */
   static getChatHistory = asyncHandler(async (req: Request, res: Response) => {
-    const { sessionId, jid } = req.params;
+    const sessionId = String(req.params.sessionId);
+    const jid = req.params.jid ? String(req.params.jid) : undefined;
     const { page = '1', limit = '25', cursor }: ChatHistoryQuery = req.query;
     
     try {
@@ -257,7 +258,7 @@ export class MessageController {
    * GET /:sessionId/contacts - Get contact list
    */
   static getContacts = asyncHandler(async (req: Request, res: Response) => {
-    const { sessionId } = req.params;
+    const sessionId = String(req.params.sessionId);
     const { limit = '25', cursor, search } = req.query;
     
     const sessions = WhatsAppService.getSessions();
@@ -293,7 +294,7 @@ export class MessageController {
    * POST /:sessionId/messages/poll - Send poll message to group
    */
   static sendPoll = asyncHandler(async (req: Request, res: Response) => {
-    const { sessionId } = req.params;
+    const sessionId = String(req.params.sessionId);
     const { jid, type, name, options, selectableCount = 1 }: PollRequest = req.body;
     
     const sessions = WhatsAppService.getSessions();
@@ -370,7 +371,7 @@ export class MessageController {
    * GET /:sessionId/groups - Get list of groups
    */
   static getGroups = asyncHandler(async (req: Request, res: Response) => {
-    const { sessionId } = req.params;
+    const sessionId = String(req.params.sessionId);
     
     const sessions = WhatsAppService.getSessions();
     const sessionData = sessions.get(sessionId);
